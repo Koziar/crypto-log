@@ -17,9 +17,14 @@ type LedgerState = {
     year: string[];
   };
   timestampSort: TimestampSort;
+  highlightedRowId: string | null;
+  showOnlyMatched: boolean;
   setFilter: (key: FilterKey, value: string[]) => void;
   toggleFilterOption: (key: FilterKey, option: string) => void;
+  setFilters: (filters: Partial<LedgerState["filters"]>) => void;
   setTimestampSort: (dir: TimestampSort) => void;
+  setHighlightedRowId: (id: string | null) => void;
+  setShowOnlyMatched: (v: boolean) => void;
   loadCsv: (url: string) => Promise<void>;
   filteredRows: () => LedgerRow[];
   sources: () => string[];
@@ -34,6 +39,8 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
   error: null,
   filters: { source: [], type: [], asset: [], year: [] },
   timestampSort: "desc",
+  highlightedRowId: null,
+  showOnlyMatched: false,
 
   setFilter(key, value) {
     set((s) => ({ filters: { ...s.filters, [key]: value } }));
@@ -49,8 +56,20 @@ export const useLedgerStore = create<LedgerState>((set, get) => ({
     });
   },
 
+  setFilters(partial) {
+    set((s) => ({ filters: { ...s.filters, ...partial } }));
+  },
+
   setTimestampSort(dir) {
     set({ timestampSort: dir });
+  },
+
+  setHighlightedRowId(id) {
+    set({ highlightedRowId: id });
+  },
+
+  setShowOnlyMatched(v) {
+    set({ showOnlyMatched: v });
   },
 
   async loadCsv(url: string) {

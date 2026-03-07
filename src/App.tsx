@@ -10,7 +10,9 @@ import { LedgerFilters } from "@/components/LedgerFilters";
 import { LedgerTable } from "@/components/LedgerTable";
 import { SettingsDialog } from "@/components/SettingsDialog";
 import { TooltipProvider } from "@/components/ui/tooltip";
+import { useFilterPersistence } from "@/hooks/useFilterPersistence";
 import { useLedgerStore } from "@/store/ledger-store";
+import { isDustRow, useSettingsStore } from "@/store/settings-store";
 import type { LedgerRow } from "@/types/ledger";
 import { Moon, Sun } from "lucide-react";
 
@@ -22,8 +24,12 @@ function filterRows(
     asset: string[];
     year: string[];
   },
+  showOnlyMatched: boolean,
+  hideDust: boolean,
 ): LedgerRow[] {
   return rows.filter((r) => {
+    if (hideDust && isDustRow(r.total_value_dkk)) return false;
+    if (showOnlyMatched && !r.matched_row_id) return false;
     if (filters.source.length > 0 && !filters.source.includes(r.source))
       return false;
     if (filters.type.length > 0 && !filters.type.includes(r.type)) return false;
@@ -44,9 +50,11 @@ function App() {
   const error = useLedgerStore((s) => s.error);
   const rows = useLedgerStore((s) => s.rows);
   const filters = useLedgerStore((s) => s.filters);
+  const showOnlyMatched = useLedgerStore((s) => s.showOnlyMatched);
+  const hideDustTransactions = useSettingsStore((s) => s.hideDustTransactions);
   const filteredRows = useMemo(
-    () => filterRows(rows, filters),
-    [rows, filters],
+    () => filterRows(rows, filters, showOnlyMatched, hideDustTransactions),
+    [rows, filters, showOnlyMatched, hideDustTransactions],
   );
 
   const [isDark, setIsDark] = useState(
@@ -54,6 +62,8 @@ function App() {
       typeof document !== "undefined" &&
       document.documentElement.classList.contains("dark"),
   );
+
+  useFilterPersistence();
 
   useEffect(() => {
     loadCsv("/master-sheet.csv");
@@ -101,8 +111,8 @@ function App() {
             </p>
           </header>
 
-          <Card>
-            <CardHeader className="pb-3">
+          <Card className="gap-2">
+            <CardHeader className="pb-1">
               <CardTitle>Transactions</CardTitle>
               <CardDescription>
                 Filter by source, type, asset or year. Data is loaded from

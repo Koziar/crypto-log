@@ -9,10 +9,15 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "normalize:coinbase": "node scripts/normalize-coinbase.js",
+    "normalize:coinbase-pro": "node scripts/normalize-coinbase-pro.js",
     "normalize:bittrex": "node scripts/normalize-bittrex.js",
     "normalize:bittrex-orders": "node scripts/normalize-bittrex-orders.js",
     "normalize:ledger": "node scripts/normalize-ledger.js",
-    "normalize:binance": "node scripts/normalize-binance.js"
+    "normalize:binance": "node scripts/normalize-binance.js",
+    "match-transfers": "node scripts/match-transfers.js",
+    "fill-missing-prices": "node scripts/fill-missing-prices.js",
+    "fill-dkk-values": "node scripts/fill-dkk-values.js",
+    "normalize:all": "npm run normalize:coinbase && npm run normalize:coinbase-pro && npm run normalize:bittrex && npm run normalize:bittrex-orders && npm run normalize:ledger && npm run normalize:binance && npm run match-transfers && npm run fill-missing-prices && npm run fill-dkk-values"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

@@ -31,7 +31,7 @@ Transfers between your own accounts (e.g. Coinbase → Binance) are not taxable;
 Put your **export CSVs** from each exchange here, in a folder per exchange:
 
 - `exchanges-logs/Coinbase/` — Coinbase transaction exports (CSV).
-- `exchanges-logs/Bittrex/` — Bittrex transaction history (CSV).
+- `exchanges-logs/Bittrex/` — Bittrex transaction history (CSV). *Bittrex closed down (liquidation); historical exports only — see that folder's README.*
 - `exchanges-logs/Ledger Crypto Wallet/` — Ledger Live operations export (CSV).
 - `exchanges-logs/Binance/` — Binance exports (XLSX).
 
@@ -69,8 +69,10 @@ Single CSV used by the web app. Columns:
 | `price_per_unit` | Price per unit in that currency. |
 | `total_value` | Total value of the leg (e.g. in USD). |
 | `total_value_currency` | Currency of `total_value`. |
+| `total_value_dkk` | Total value in DKK (filled by `fill-dkk-values.js`). |
 | `fee_value` | Fee amount. |
 | `fee_currency` | Currency of the fee. |
+| `fee_dkk` | Fee in DKK (filled by `fill-dkk-values.js`). |
 | `notes` | Original description or note. |
 
 Some columns are only populated by certain sources: **memo_tag** comes from Bittrex Transaction History (`Memo/Tag`); **status** comes from Ledger Live and Binance exports (`Status`). Other sources leave them empty. These columns are stored in the master sheet but not shown in the UI. See **MASTER-SHEET.md** for the full schema and a table of which source fills which column.
@@ -119,9 +121,12 @@ From the **app** directory:
 | `npm run normalize:bittrex-orders` | Merge Bittrex Order History (trades) into the master sheet. |
 | `npm run normalize:ledger` | Merge Ledger Live operations into the master sheet. |
 | `npm run normalize:binance` | Merge Binance XLSX exports into the master sheet. |
+| `npm run match-transfers` | Match self-transfers across exchanges, propagate value between paired rows. |
+| `npm run fill-missing-prices` | Fetch historical prices (Binance/CoinGecko) for rows missing total_value. |
+| `npm run fill-dkk-values` | Convert total_value and fee_value to DKK using historical FX rates (Frankfurter API). |
 
-**Typical workflow:**  
-Add or update a CSV in `exchanges-logs/<Exchange>/`, then run the corresponding `normalize:<exchange>` script. Then open the app and check the table. Run Coinbase first if you want a full replace; run Bittrex (and any other merge script) after so they append into the same file.
+**Typical workflow:**
+Add or update a CSV in `exchanges-logs/<Exchange>/`, then run the corresponding `normalize:<exchange>` script. Run `match-transfers` to pair self-transfers and propagate value between them. Run `fill-missing-prices` to fetch historical prices for rows still missing total_value (e.g. Bittrex deposits/withdrawals). Run `fill-dkk-values` to convert all totals to DKK for SKAT. Then open the app and check the table.
 
 ---
 

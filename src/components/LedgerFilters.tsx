@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
-import { ChevronDownIcon } from "lucide-react";
+import { useMemo, useState, type ReactNode } from "react";
+import { ArrowLeftRight, ChevronDownIcon, X } from "lucide-react";
 import {
+  getExchangeLogoPath,
   getFallbackBadgeClass,
   getSourceBadgeClass,
   getTypeBadgeClass,
@@ -28,12 +29,14 @@ function MultiSelectFilter({
   options,
   allLabel,
   getBadgeClass,
+  getOptionIcon,
   searchable,
 }: {
   filterKey: FilterKey;
   options: string[];
   allLabel: string;
   getBadgeClass?: (opt: string) => string;
+  getOptionIcon?: (opt: string) => ReactNode;
   searchable?: boolean;
 }) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -41,11 +44,12 @@ function MultiSelectFilter({
   const setFilter = useLedgerStore((s) => s.setFilter);
   const toggleFilterOption = useLedgerStore((s) => s.toggleFilterOption);
 
-  const filteredOptions = searchable && searchQuery.trim()
-    ? options.filter((opt) =>
-        opt.toLowerCase().includes(searchQuery.toLowerCase().trim())
-      )
-    : options;
+  const filteredOptions =
+    searchable && searchQuery.trim()
+      ? options.filter((opt) =>
+          opt.toLowerCase().includes(searchQuery.toLowerCase().trim()),
+        )
+      : options;
 
   const label =
     selected.length === 0
@@ -114,6 +118,7 @@ function MultiSelectFilter({
                     checked={selected.includes(opt)}
                     onCheckedChange={() => toggleFilterOption(filterKey, opt)}
                   />
+                  {getOptionIcon?.(opt)}
                   <span className={getBadgeClass?.(opt) ?? ""}>{opt}</span>
                 </label>
               ))
@@ -127,6 +132,27 @@ function MultiSelectFilter({
 
 export function LedgerFilters() {
   const rows = useLedgerStore((s) => s.rows);
+  const filters = useLedgerStore((s) => s.filters);
+  const showOnlyMatched = useLedgerStore((s) => s.showOnlyMatched);
+  const setShowOnlyMatched = useLedgerStore((s) => s.setShowOnlyMatched);
+  const setFilters = useLedgerStore((s) => s.setFilters);
+
+  const hasActiveFilters =
+    filters.source.length > 0 ||
+    filters.type.length > 0 ||
+    filters.asset.length > 0 ||
+    filters.year.length > 0 ||
+    showOnlyMatched;
+
+  const clearAllFilters = () => {
+    setFilters({ source: [], type: [], asset: [], year: [] });
+    setShowOnlyMatched(false);
+  };
+
+  const matchedCount = useMemo(
+    () => rows.filter((r) => r.matched_row_id).length,
+    [rows],
+  );
 
   const sources = useMemo(() => {
     const seen = new Set<string>();
@@ -153,32 +179,92 @@ export function LedgerFilters() {
   }, [rows]);
 
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <MultiSelectFilter
-        filterKey="source"
-        options={sources}
-        allLabel="All sources"
-        getBadgeClass={getSourceBadgeClass}
-      />
-      <MultiSelectFilter
-        filterKey="type"
-        options={types}
-        allLabel="All types"
-        getBadgeClass={getTypeBadgeClass}
-      />
-      <MultiSelectFilter
-        filterKey="asset"
-        options={assets}
-        allLabel="All assets"
-        getBadgeClass={() => getFallbackBadgeClass()}
-        searchable
-      />
-      <MultiSelectFilter
-        filterKey="year"
-        options={years}
-        allLabel="All years"
-        getBadgeClass={() => getFallbackBadgeClass()}
-      />
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-3">
+        <MultiSelectFilter
+          filterKey="source"
+          options={sources}
+          allLabel="All sources"
+          getBadgeClass={getSourceBadgeClass}
+          getOptionIcon={(source) => (
+            <span
+              className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-border"
+              aria-hidden
+            >
+              <img
+                src={getExchangeLogoPath(source)}
+                alt=""
+                className="size-5 object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.visibility = "hidden";
+                }}
+              />
+            </span>
+          )}
+        />
+        <MultiSelectFilter
+          filterKey="type"
+          options={types}
+          allLabel="All types"
+          getBadgeClass={getTypeBadgeClass}
+        />
+        <MultiSelectFilter
+          filterKey="asset"
+          options={assets}
+          allLabel="All assets"
+          getBadgeClass={() => getFallbackBadgeClass()}
+          getOptionIcon={(code) => (
+            <span
+              className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-border"
+              aria-hidden
+            >
+              <img
+                src={`/logos/assets/${code.toLowerCase()}.png`}
+                alt=""
+                className="size-5 object-contain"
+                onError={(e) => {
+                  e.currentTarget.style.visibility = "hidden";
+                }}
+              />
+            </span>
+          )}
+          searchable
+        />
+        <MultiSelectFilter
+          filterKey="year"
+          options={years}
+          allLabel="All years"
+          getBadgeClass={() => getFallbackBadgeClass()}
+        />
+        {matchedCount > 0 && (
+          <Button
+            variant={showOnlyMatched ? "default" : "outline"}
+            size="sm"
+            className={`h-9 gap-1.5 font-normal ${
+              showOnlyMatched
+                ? "bg-indigo-600 hover:bg-indigo-700 text-white dark:bg-indigo-600 dark:hover:bg-indigo-500"
+                : ""
+            }`}
+            onClick={() => setShowOnlyMatched(!showOnlyMatched)}
+          >
+            <ArrowLeftRight className="size-3.5" aria-hidden />
+            Self-transfers ({matchedCount / 2})
+          </Button>
+        )}
+      </div>
+      <div className="flex min-h-6 items-center">
+        <Button
+          variant="ghost"
+          size="sm"
+          className={`h-6 w-fit gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground ${hasActiveFilters ? "" : "invisible"}`}
+          onClick={clearAllFilters}
+          tabIndex={hasActiveFilters ? 0 : -1}
+          aria-hidden={!hasActiveFilters}
+        >
+          <X className="size-3" aria-hidden />
+          Clear all
+        </Button>
+      </div>
     </div>
   );
 }

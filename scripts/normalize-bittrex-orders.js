@@ -25,10 +25,12 @@ const MASTER_HEADER = [
   "price_per_unit",
   "total_value",
   "total_value_currency",
+  "total_value_dkk",
   "fee_value",
   "fee_currency",
   "notes",
-  "to_address",
+  "to_addresses",
+  "from_addresses",
   "memo_tag",
   "status",
 ];
@@ -63,10 +65,12 @@ function row(record, leg, opts) {
     price_per_unit,
     total_value,
     total_value_currency,
+    "", // total_value_dkk: filled by fill-dkk-values.js
     fee_value,
     fee_currency,
     notes,
-    "", // Bittrex Order History has no address column (trades only)
+    "", // to_addresses: Bittrex Order History has no address column (trades only)
+    "", // from_addresses
     "", // no Memo/Tag
     "", // no Status
   ];
@@ -178,22 +182,32 @@ function readMasterSheet(filePath) {
   const raw = fs.readFileSync(filePath, "utf-8");
   const parsed = parse(raw, { columns: true, skip_empty_lines: true });
   const header = parsed.length ? Object.keys(parsed[0]) : MASTER_HEADER;
-  const rows = parsed.map((r) => MASTER_HEADER.map((col) => r[col] ?? ""));
+  const rows = parsed.map((r) =>
+    MASTER_HEADER.map((col) => {
+      if (col === "to_addresses") return r["to_addresses"] ?? r["to_address"] ?? "";
+      if (col === "from_addresses") return r["from_addresses"] ?? r["from_address"] ?? "";
+      return r[col] ?? "";
+    })
+  );
   return { header: MASTER_HEADER, rows };
 }
 
 function main() {
+  console.log("--- normalize-bittrex-orders ---");
+
   const bittrexDir = path.join(APP_ROOT, "exchanges-logs", "Bittrex");
   const masterFile = path.join(APP_ROOT, "public", "master-sheet.csv");
 
   const orderFiles = fs.readdirSync(bittrexDir).filter((f) => f.startsWith("BittrexOrderHistory_") && f.endsWith(".csv"));
+  console.log("Found", orderFiles.length, "order history file(s).");
+
   let allRows = [];
   for (const file of orderFiles.sort()) {
     const filePath = path.join(bittrexDir, file);
     const records = readOrderHistoryCsv(filePath);
-    for (const rec of records) {
-      allRows.push(...tradeToRows(rec));
-    }
+    const rowsFromFile = records.flatMap((rec) => tradeToRows(rec));
+    allRows.push(...rowsFromFile);
+    console.log("  Read", file, ":", rowsFromFile.length, "rows");
   }
 
   const { header, rows: existingRows } = readMasterSheet(masterFile);
@@ -205,6 +219,8 @@ function main() {
     const key = `${r[1]}:${r[2]}:${r[3]}`;
     return !existingKeys.has(key);
   });
+
+  console.log("Existing:", existingRows.length, ". New:", newRows.length, ". Merged:", existingRows.length + newRows.length, ".");
 
   const merged = [...existingRows, ...newRows];
   merged.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));

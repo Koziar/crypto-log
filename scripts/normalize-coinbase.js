@@ -24,10 +24,12 @@ const MASTER_HEADER = [
   "price_per_unit",
   "total_value",
   "total_value_currency",
+  "total_value_dkk",
   "fee_value",
   "fee_currency",
   "notes",
-  "to_address",
+  "to_addresses",
+  "from_addresses",
   "memo_tag",
   "status",
 ];
@@ -100,10 +102,16 @@ function rowToNormalized(record, options = {}) {
     type_ = mapType(txTypeRaw, quantityStr);
     asset = (record.Asset || "").trim();
     quantity = quantityStr;
-    total_value =
-      parseUsd(
-        record["Total (inclusive of fees and/or spread)"] || record.Total || ""
-      ) || parseUsd(record.Subtotal || "");
+    // For Sell: total_value must be gross (Subtotal), not net (Total). Coinbase's "Total"
+    // is net (Subtotal - Fee); for tax we need the gross disposal value.
+    if (txTypeRaw === "Sell") {
+      total_value = parseUsd(record.Subtotal || "") || parseUsd(record.Total || "");
+    } else {
+      total_value =
+        parseUsd(
+          record["Total (inclusive of fees and/or spread)"] || record.Total || ""
+        ) || parseUsd(record.Subtotal || "");
+    }
     price_per_unit = parseUsd(record["Price at Transaction"] || "");
     fee_value = parseUsd(record["Fees and/or Spread"] || "");
     notes = (record.Notes || "").trim();
@@ -113,10 +121,10 @@ function rowToNormalized(record, options = {}) {
   const fee_currency = price_currency;
 
   // Coinbase has no Address column; for Send, address appears in Notes: "Sent ... to <addr> (to ...)"
-  let to_address = "";
+  let to_addresses = "";
   if (txTypeRaw === "Send" && notes) {
     const m = notes.match(/\bto\s+([^\s(]+)\s*\(/);
-    if (m && m[1]) to_address = m[1].trim();
+    if (m && m[1]) to_addresses = m[1].trim();
   }
 
   return [
@@ -131,10 +139,12 @@ function rowToNormalized(record, options = {}) {
     price_per_unit,
     total_value,
     total_value_currency,
+    "", // total_value_dkk: filled by fill-dkk-values.js
     fee_value,
     fee_currency,
     notes,
-    to_address,
+    to_addresses,
+    "", // from_addresses: Coinbase has no source address
     "", // Coinbase has no Memo/Tag
     "", // Coinbase has no Status in export
   ];
@@ -185,18 +195,22 @@ function normalizeAll(records) {
 }
 
 function main() {
+  const coinbaseDir = path.join(APP_ROOT, "exchanges-logs", "Coinbase");
   const coinbaseFile = path.join(
-    APP_ROOT,
-    "exchanges-logs",
-    "Coinbase",
+    coinbaseDir,
     "02c12953-17ff-50b0-b961-4d9a4d56e50e_2016_db593fb2-6e82-5932-9786-5bec2bfec377__csv.csv"
   );
   const masterFile = path.join(APP_ROOT, "public", "master-sheet.csv");
+
+  console.log("--- normalize-coinbase ---");
+  console.log("Coinbase dir:", coinbaseDir);
+  console.log("Reading", coinbaseFile);
 
   const records = readCoinbaseCsv(coinbaseFile);
   const rows = normalizeAll(records);
   rows.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
+  console.log(`Normalized ${rows.length} rows from Coinbase. Writing...`);
   const csv = stringify([MASTER_HEADER, ...rows]);
   fs.writeFileSync(masterFile, csv, "utf-8");
   console.log(`Wrote ${rows.length} rows to ${masterFile}`);

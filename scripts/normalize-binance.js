@@ -27,10 +27,12 @@ const MASTER_HEADER = [
   "price_per_unit",
   "total_value",
   "total_value_currency",
+  "total_value_dkk",
   "fee_value",
   "fee_currency",
   "notes",
-  "to_address",
+  "to_addresses",
+  "from_addresses",
   "memo_tag",
   "status",
 ];
@@ -186,10 +188,12 @@ function mkRow({
   price_per_unit = "",
   total_value = "",
   total_value_currency = "",
+  total_value_dkk = "",
   fee_value = "",
   fee_currency = "",
   notes = "",
-  to_address = "",
+  to_addresses = "",
+  from_addresses = "",
   memo_tag = "",
   status = "",
 }) {
@@ -205,10 +209,12 @@ function mkRow({
     price_per_unit,
     total_value,
     total_value_currency,
+    total_value_dkk,
     fee_value,
     fee_currency,
     notes,
-    to_address,
+    to_addresses,
+    from_addresses,
     memo_tag,
     status,
   ];
@@ -374,6 +380,7 @@ function readBinanceTable(filePath, reportType) {
 function mapConvertHistory(records, fileName) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const sell = parseAmountAsset(rec.Sell);
     const buy = parseAmountAsset(rec.Buy);
     if (!sell.amount || !buy.amount) continue;
@@ -449,6 +456,7 @@ function mapConvertHistory(records, fileName) {
 function mapCryptoDeposits(records) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const amount = parseNumberToken(rec.Amount);
     if (!amount) continue;
     const status = clean(rec.Status);
@@ -462,7 +470,7 @@ function mapCryptoDeposits(records) {
         asset: clean(rec.Coin).toUpperCase(),
         quantity: amount,
         notes,
-        to_address: clean(rec.Address),
+        to_addresses: clean(rec.Address),
         status,
       })
     );
@@ -473,6 +481,7 @@ function mapCryptoDeposits(records) {
 function mapCryptoWithdrawals(records) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const amount = parseNumberToken(rec.Amount);
     if (!amount) continue;
     const fee = parseNumberToken(rec.Fee);
@@ -490,7 +499,7 @@ function mapCryptoWithdrawals(records) {
         fee_value: fee,
         fee_currency: fee ? coin : "",
         notes,
-        to_address: clean(rec.Address),
+        to_addresses: clean(rec.Address),
         status,
       })
     );
@@ -594,6 +603,7 @@ function mapSpotTrades(records, fileName) {
 function mapFiatBuy(records) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const recv = parseAmountAsset(rec["Receive Amount"]);
     const spend = parseAmountAsset(rec["Spend Amount"]);
     const fee = parseAmountAsset(rec.Fee);
@@ -629,6 +639,7 @@ function mapFiatBuy(records) {
 function mapFiatSell(records) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const spend = parseAmountAsset(rec["Spend Amount"]);
     const recv = parseAmountAsset(rec["Receive Amount"]);
     const fee = parseAmountAsset(rec.Fee);
@@ -664,6 +675,7 @@ function mapFiatSell(records) {
 function mapFiatDeposit(records) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const deposit = parseAmountAsset(rec["Deposit Amount"]);
     const receive = parseAmountAsset(rec["Receive Amount"]);
     const fee = parseAmountAsset(rec.Fee);
@@ -678,6 +690,8 @@ function mapFiatDeposit(records) {
         type: "receive",
         asset,
         quantity: qty,
+        total_value: qty,
+        total_value_currency: asset,
         fee_value: fee.amount,
         fee_currency: fee.asset,
         notes: `Binance Fiat Deposit; Method: ${clean(rec.Method)}`,
@@ -691,6 +705,7 @@ function mapFiatDeposit(records) {
 function mapFiatWithdraw(records) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const withdraw = parseAmountAsset(rec["Withdraw Amount"]);
     const fee = parseAmountAsset(rec.Fee);
     if (!withdraw.amount || !withdraw.asset) continue;
@@ -702,6 +717,8 @@ function mapFiatWithdraw(records) {
         type: "send",
         asset: withdraw.asset,
         quantity: toNegative(withdraw.amount),
+        total_value: toNegative(withdraw.amount),
+        total_value_currency: withdraw.asset,
         fee_value: fee.amount,
         fee_currency: fee.asset,
         notes: `Binance Fiat Withdraw; Method: ${clean(rec.Method)}`,
@@ -715,6 +732,7 @@ function mapFiatWithdraw(records) {
 function mapFiatExchange(records, fileName) {
   const out = [];
   for (const rec of records) {
+    if (clean(rec.Status).toLowerCase() === "failed") continue;
     const amount = parseAmountAsset(rec.Amount);
     const finalAmount = parseAmountAsset(rec["Final Amount"]);
     if (!amount.amount || !amount.asset || !finalAmount.amount || !finalAmount.asset) continue;
@@ -796,13 +814,21 @@ function readMasterSheet(filePath) {
   if (!fs.existsSync(filePath)) return { header: MASTER_HEADER, rows: [] };
   const raw = fs.readFileSync(filePath, "utf-8");
   const parsed = parse(raw, { columns: true, skip_empty_lines: true });
-  const rows = parsed.map((r) => MASTER_HEADER.map((col) => r[col] ?? ""));
+  const rows = parsed.map((r) =>
+    MASTER_HEADER.map((col) => {
+      if (col === "to_addresses") return r["to_addresses"] ?? r["to_address"] ?? "";
+      if (col === "from_addresses") return r["from_addresses"] ?? r["from_address"] ?? "";
+      return r[col] ?? "";
+    })
+  );
   return { header: MASTER_HEADER, rows };
 }
 
 function main() {
   const binanceDir = path.join(APP_ROOT, "exchanges-logs", "Binance");
   const masterFile = path.join(APP_ROOT, "public", "master-sheet.csv");
+
+  console.log("--- normalize-binance ---\nBinance dir:", binanceDir);
 
   if (!fs.existsSync(binanceDir)) {
     console.log("Binance directory not found; skipping.");
@@ -813,6 +839,8 @@ function main() {
     .readdirSync(binanceDir)
     .filter((f) => f.toLowerCase().endsWith(".xlsx"))
     .sort();
+
+  console.log(`Reading ${files.length} XLSX file(s)...`);
 
   let allRows = [];
   const perTypeCounts = {};
@@ -825,19 +853,32 @@ function main() {
     const rows = mapByType(reportType, records, file);
     allRows.push(...rows);
     perTypeCounts[reportType] = (perTypeCounts[reportType] || 0) + rows.length;
+    console.log("  Processed", file, "→", reportType, `(${rows.length} rows)`);
   }
 
   const { rows: existingRows } = readMasterSheet(masterFile);
-  const existingKeys = new Set(existingRows.map((r) => `${r[1]}:${r[2]}:${r[3]}`));
+  const statusIdx = MASTER_HEADER.indexOf("status");
+  const sourceIdx = MASTER_HEADER.indexOf("source");
+  const rowsWithoutFailedBinance = existingRows.filter((r) => {
+    if (r[sourceIdx] !== "Binance") return true;
+    const st = (r[statusIdx] || "").trim().toLowerCase();
+    return st !== "failed";
+  });
+  const existingKeys = new Set(rowsWithoutFailedBinance.map((r) => `${r[1]}:${r[2]}:${r[3]}`));
 
   const newRows = allRows.filter((r) => {
     const key = `${r[1]}:${r[2]}:${r[3]}`;
     return !existingKeys.has(key);
   });
 
-  const merged = [...existingRows, ...newRows];
+  console.log(
+    `Existing master: ${rowsWithoutFailedBinance.length} rows. New: ${newRows.length}. Merged: ${rowsWithoutFailedBinance.length + newRows.length}.`
+  );
+
+  const merged = [...rowsWithoutFailedBinance, ...newRows];
   merged.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 
+  console.log("Writing master-sheet...");
   const csv = stringify([MASTER_HEADER, ...merged]);
   fs.writeFileSync(masterFile, csv, "utf-8");
   console.log(

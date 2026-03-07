@@ -24,10 +24,12 @@ const MASTER_HEADER = [
   "price_per_unit",
   "total_value",
   "total_value_currency",
+  "total_value_dkk",
   "fee_value",
   "fee_currency",
   "notes",
-  "to_address",
+  "to_addresses",
+  "from_addresses",
   "memo_tag",
   "status",
 ];
@@ -50,9 +52,9 @@ function rowToNormalized(record) {
   const blockchainTxId = (record.TxId || "").trim();
   const address = (record.Address || "").trim();
   // Bittrex "Address" is destination for withdrawals / receiving address for deposits; skip placeholder "SWAP-FROM"
-  const to_address = address && address !== "SWAP-FROM" ? address : "";
+  const to_addresses = address && address !== "SWAP-FROM" ? address : "";
   const memo_tag = (record["Memo/Tag"] != null ? String(record["Memo/Tag"]).trim() : "") || "";
-  const notes = [record.Type, to_address ? `Address: ${to_address}` : null].filter(Boolean).join("; ") || "";
+  const notes = [record.Type, to_addresses ? `Address: ${to_addresses}` : null].filter(Boolean).join("; ") || "";
 
   return [
     timestamp,
@@ -68,8 +70,10 @@ function rowToNormalized(record) {
     "",
     "",
     "",
+    "", // total_value_dkk: filled by fill-dkk-values.js
     notes,
-    to_address,
+    to_addresses,
+    "", // from_addresses: Bittrex export has no source address
     memo_tag,
     "", // Bittrex Transaction History has no Status column
   ];
@@ -86,11 +90,19 @@ function readMasterSheet(filePath) {
   const raw = fs.readFileSync(filePath, "utf-8");
   const parsed = parse(raw, { columns: true, skip_empty_lines: true });
   const header = parsed.length ? Object.keys(parsed[0]) : MASTER_HEADER;
-  const rows = parsed.map((r) => MASTER_HEADER.map((col) => r[col] ?? ""));
+  const rows = parsed.map((r) =>
+    MASTER_HEADER.map((col) => {
+      if (col === "to_addresses") return r["to_addresses"] ?? r["to_address"] ?? "";
+      if (col === "from_addresses") return r["from_addresses"] ?? r["from_address"] ?? "";
+      return r[col] ?? "";
+    })
+  );
   return { header: MASTER_HEADER, rows };
 }
 
 function main() {
+  console.log("--- normalize-bittrex ---");
+
   const bittrexFile = path.join(
     APP_ROOT,
     "exchanges-logs",
@@ -100,6 +112,8 @@ function main() {
   const masterFile = path.join(APP_ROOT, "public", "master-sheet.csv");
 
   const records = readBittrexCsv(bittrexFile);
+  console.log("Read", bittrexFile, ":", records.length, "rows.");
+
   const bittrexRows = records.map(rowToNormalized);
 
   const { header, rows: existingRows } = readMasterSheet(masterFile);
@@ -111,6 +125,8 @@ function main() {
     const key = `${r[1]}:${r[2]}:${r[3]}`;
     return !existingKeys.has(key);
   });
+
+  console.log("Existing:", existingRows.length, ". New:", newRows.length, ".");
 
   const merged = [...existingRows, ...newRows];
   merged.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
